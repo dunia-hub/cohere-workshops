@@ -11,6 +11,7 @@ from cohere_workshops.agent_tools import (
     stale_references,
 )
 from cohere_workshops.prediction import COMMAND_MODEL
+from cohere_workshops.versions import VersionedChunk
 
 AGENT_PROMPT = """You are a read-only code assistant for one Git repository.
 Always call search_code before answering. You may call it again with a better query.
@@ -187,6 +188,18 @@ def gather_evidence(
     return plans, forced
 
 
+def top_evidence(tool: CodeSearchTool, limit: int) -> dict[str, VersionedChunk]:
+    """Keep the evidence with the best rerank score across all searches."""
+    best: dict[str, float] = {}
+    for call in tool.calls:
+        for decision in call.decisions:
+            if decision.evidence_id is not None:
+                previous = best.get(decision.evidence_id, decision.rerank_score)
+                best[decision.evidence_id] = max(previous, decision.rerank_score)
+    ranked = sorted(tool.evidence, key=best.__getitem__, reverse=True)
+    return {key: tool.evidence[key] for key in ranked[:limit]}
+
+
 def run_agent(
     client: ChatClient,
     tool: CodeSearchTool,
@@ -194,15 +207,18 @@ def run_agent(
     *,
     model: str = COMMAND_MODEL,
     max_tool_calls: int = 3,
+    max_evidence: int = 8,
 ) -> AgentResult:
-    """Search, validate with Git, then answer from the evidence that was sent."""
+    """Search, validate with Git, then answer from the best evidence found."""
     if not question.strip():
         raise ValueError("question must not be empty")
+    if max_evidence < 1:
+        raise ValueError("max_evidence must be at least 1")
 
     plans, forced = gather_evidence(
         client, tool, question, model=model, max_tool_calls=max_tool_calls
     )
-    evidence = tool.evidence
+    evidence = top_evidence(tool, max_evidence)
 
     if not evidence:
         return AgentResult(
