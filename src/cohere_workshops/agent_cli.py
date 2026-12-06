@@ -77,6 +77,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--keep", type=int, default=4, help="Most evidence sent per search.")
     parser.add_argument("--max-tool-calls", type=int, default=3)
     parser.add_argument(
+        "--max-evidence",
+        type=int,
+        default=8,
+        help="Most evidence sent to Command for the final answer.",
+    )
+    parser.add_argument(
         "--command-model",
         default=COMMAND_MODEL,
         help=f"Cohere Command model for tool planning and answers. Default: {COMMAND_MODEL}.",
@@ -138,6 +144,7 @@ def main(arguments: Sequence[str] | None = None) -> None:
         options.question,
         model=options.command_model,
         max_tool_calls=options.max_tool_calls,
+        max_evidence=options.max_evidence,
     )
 
     for plan in result.tool_plans:

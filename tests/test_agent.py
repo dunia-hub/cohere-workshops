@@ -64,6 +64,43 @@ class FakeCommandClient:
         return SimpleNamespace(message=SimpleNamespace(tool_calls=None, content=[done]))
 
 
+class FakeSearchTool:
+    """Search tool whose evidence and rerank scores are set by the test."""
+
+    git_filter = True
+
+    def __init__(self, searches: list[dict[str, float]]) -> None:
+        self.definition: dict[str, object] = {}
+        self.validator = SimpleNamespace(
+            revision="v2", commit="c" * 40, is_valid=lambda chunk: True
+        )
+        self.evidence = {}
+        self.rejected = {}
+        self.calls = []
+        for scores in searches:
+            decisions = []
+            for key, score in scores.items():
+                chunk = SimpleNamespace(path=f"{key}.py", symbol=key, start_line=1, end_line=2)
+                self.evidence.setdefault(key, SimpleNamespace(chunk=chunk))
+                decisions.append(SimpleNamespace(evidence_id=key, rerank_score=score))
+            self.calls.append(SimpleNamespace(decisions=decisions))
+
+    @property
+    def valid_evidence(self):
+        return self.evidence
+
+    def search(self, query: str) -> list[dict[str, object]]:
+        return []
+
+    def document(self, item) -> dict[str, object]:
+        return {"id": item.chunk.symbol}
+
+
+def cited_ids(client: FakeCommandClient) -> list[str]:
+    schema = client.chat_calls[-1]["response_format"]["schema"]
+    return schema["properties"]["evidence_ids"]["items"]["enum"]
+
+
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
     return create_demo_repository(tmp_path / "demo_repo")
@@ -204,3 +241,32 @@ def test_with_git_filter_prompts_are_unchanged(repo: Path) -> None:
     assert client.chat_calls[0]["messages"][0]["content"] == AGENT_PROMPT
     assert record["git_filter"] is True
     assert all(ref["valid_at_target"] for ref in result.references)
+
+
+def test_only_the_best_eight_pieces_of_evidence_reach_the_answer_prompt() -> None:
+    first = {f"id-{i:02d}": (i + 1) / 100 for i in range(10)}
+    second = {f"id-{i:02d}": 0.5 + i / 100 for i in range(10, 20)}
+    client = FakeCommandClient()
+    tool = FakeSearchTool([first, second])
+
+    run_agent(client, tool, "fee?")
+
+    kept = {f"id-{i:02d}" for i in range(12, 20)}
+    prompt = client.chat_calls[-1]["messages"][0]["content"]
+    assert set(cited_ids(client)) == kept
+    assert all(f'"{key}"' in prompt for key in kept)
+    assert not any(f'"{key}"' in prompt for key in tool.evidence if key not in kept)
+
+
+def test_max_evidence_keeps_the_best_score_of_a_repeated_id() -> None:
+    client = FakeCommandClient()
+    tool = FakeSearchTool([{"a": 0.2, "b": 0.9}, {"a": 0.95, "c": 0.5}])
+
+    run_agent(client, tool, "fee?", max_evidence=2)
+
+    assert cited_ids(client) == ["a", "b"]
+
+
+def test_max_evidence_must_be_at_least_one() -> None:
+    with pytest.raises(ValueError, match="max_evidence"):
+        run_agent(FakeCommandClient(), FakeSearchTool([]), "fee?", max_evidence=0)

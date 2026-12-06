@@ -118,3 +118,36 @@ def test_no_git_filter_runs_the_ablation_and_records_it(
         c for call in record["tool_calls"] for c in call["candidates"] if c["sent_to_model"]
     ]
     assert any(not c["valid_at_target"] for c in sent)
+
+
+def test_max_evidence_limits_the_evidence_sent_for_the_answer(
+    demo_repository: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class RecordingClient(agent_cli.OfflineAgentClient):
+        def __init__(self) -> None:
+            self.schemas: list[dict] = []
+
+        def chat(self, **kwargs: object) -> object:
+            if "response_format" in kwargs:
+                self.schemas.append(kwargs["response_format"]["schema"])
+            return super().chat(**kwargs)
+
+    def sent_ids(*extra: str) -> list[str]:
+        client = RecordingClient()
+        monkeypatch.setattr(agent_cli, "create_client", lambda offline: client)
+        agent_cli.main(
+            [
+                str(demo_repository),
+                "--old", "v1",
+                "--new", "v2",
+                "--output", str(tmp_path / "trace.jsonl"),
+                *extra,
+            ]
+        )
+        [schema] = client.schemas
+        return schema["properties"]["evidence_ids"]["items"]["enum"]
+
+    assert len(sent_ids()) > 2
+    assert len(sent_ids("--max-evidence", "2")) == 2
