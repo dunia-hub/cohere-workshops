@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 from dotenv import load_dotenv
 
-from cohere_workshops.embeddings import EMBED_MODEL
+from cohere_workshops.embeddings import EMBED_MODEL, document_cache_dir
 from cohere_workshops.version_search import (
     LEVELS,
     QueryResult,
@@ -82,6 +82,12 @@ def build_parser() -> argparse.ArgumentParser:
         default=Path("results/version-runs.jsonl"),
         help="JSON Lines file that results are appended to.",
     )
+    parser.add_argument(
+        "--cache",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help="Reuse local document embeddings for live runs (off by default).",
+    )
     return parser
 
 
@@ -138,7 +144,14 @@ def print_query_result(result: QueryResult) -> None:
 
 def main(arguments: Sequence[str] | None = None) -> None:
     """Search two revisions and print and record which version wins."""
-    options = build_parser().parse_args(arguments)
+    parser = build_parser()
+    options = parser.parse_args(arguments)
+    try:
+        cache_dir = document_cache_dir(
+            Path(options.repository), enabled=options.cache, offline=options.offline
+        )
+    except ValueError as error:
+        parser.error(str(error))
     if options.top_k < 1:
         raise ValueError("--top-k must be at least 1")
 
@@ -159,6 +172,7 @@ def main(arguments: Sequence[str] | None = None) -> None:
         queries,
         level=options.level,
         top_k=options.top_k,
+        cache_dir=cache_dir,
     )
     if not results:
         print("No chunks to search at this level.")

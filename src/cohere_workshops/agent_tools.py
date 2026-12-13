@@ -2,6 +2,7 @@
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from cohere_workshops.chunks import RepositoryChunk
 from cohere_workshops.embeddings import (
@@ -117,6 +118,7 @@ class CodeSearchTool:
         keep: int = 4,
         git_filter: bool = True,
         embedded: Sequence[EmbeddedChunk] | None = None,
+        cache_dir: Path | None = None,
     ) -> None:
         if candidates < 1 or keep < 1:
             raise ValueError("candidates and keep must be at least 1")
@@ -136,7 +138,7 @@ class CodeSearchTool:
         self._embedded = (
             tuple(embedded)
             if embedded is not None
-            else embed_chunks(client, [item.chunk for item in self.items])
+            else embed_chunks(client, [item.chunk for item in self.items], cache_dir=cache_dir)
         )
         if {e.chunk.chunk_id for e in self._embedded} != set(self._by_id):
             raise ValueError("embedded chunks do not match the corpus")

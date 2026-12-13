@@ -17,6 +17,19 @@ Dunia Hub's open source workshop series and research project on version-aware co
 | 3 | Cohere Rerank: Choosing Current Code Over Stale Context | Reranking plus a Git validity check | `cohere-rerank` |
 | 4 | Cohere Command: Building a Version Aware Code Agent | A read-only agent that answers from validated code | `cohere-agent` |
 
+### Reuse document embeddings across live runs
+
+Pass `--cache` to `cohere-versions`, `cohere-rerank`, or `cohere-agent` to
+reuse unchanged document inputs. The cache is off by default; use
+`--no-cache` to bypass it explicitly. Query embeddings are still requested
+for each query. Offline runs do not use the cache.
+
+The cache lives outside the analysed repository in
+`~/.cache/cohere-workshops/embeddings/`. It stores numeric vectors under
+hashed filenames, not source strings or API keys, and is separate from
+experiment records. Clear that directory to discard it, and leave caching
+off when embeddings derived from a repository should not persist locally.
+
 ## What we found so far
 
 These are exploratory runs on the small practice project (`cohere-demo-repo`), recorded in `experiments/exploratory/exp-2026-11-22-demo-*`. They are not final research results.
@@ -187,7 +200,7 @@ Every configuration is tested at both the older and the newer commit. Developmen
 ## Current limitations
 
 - Structural parsing supports Python only.
-- Embeddings are not cached between runs.
+- Document embedding caching is opt-in; query embeddings are not cached.
 - No final evaluation dataset has been built yet: the commit-pair manifest, queries and answer keys are still to come.
 - Configurations 1 and 6 and the aggregate benchmark runner are not implemented.
 - Dependency locking and continuous integration are not configured.

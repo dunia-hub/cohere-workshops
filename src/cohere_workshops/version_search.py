@@ -99,6 +99,7 @@ def search_versions(
     level: str = "symbol",
     top_k: int = 5,
     model: str = EMBED_MODEL,
+    cache_dir: Path | None = None,
 ) -> tuple[QueryResult, ...]:
     """Embed versioned chunks once, then rank them for every query."""
     if not queries:
@@ -112,7 +113,9 @@ def search_versions(
     if len(by_chunk_id) != len(items):
         raise ValueError("versioned chunks must have unique chunk IDs")
 
-    embedded = embed_chunks(client, [item.chunk for item in items], model=model)
+    embedded = embed_chunks(
+        client, [item.chunk for item in items], model=model, cache_dir=cache_dir
+    )
     results: list[QueryResult] = []
 
     for query in queries:

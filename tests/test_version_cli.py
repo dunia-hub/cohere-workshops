@@ -106,3 +106,32 @@ def test_live_mode_requires_api_key(
 
     with pytest.raises(RuntimeError, match="COHERE_API_KEY is missing"):
         version_cli.main([str(demo_repository), "--old", "v1", "--new", "v2"])
+
+
+def test_cache_option_on_two_runs_and_explicit_bypass(
+    demo_repository: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class CountingClient(version_cli.OfflineEmbedClient):
+        def __init__(self) -> None:
+            self.modes: list[object] = []
+
+        def embed(self, **kwargs: object) -> object:
+            self.modes.append(kwargs["input_type"])
+            return super().embed(**kwargs)
+
+    client = CountingClient()
+    monkeypatch.setattr(version_cli, "_create_client", lambda offline: client)
+    monkeypatch.setattr(Path, "home", staticmethod(lambda: tmp_path))
+    args = [
+        str(demo_repository), "--old", "v1", "--new", "v2",
+        "--query", "transfer fee", "--output", str(tmp_path / "runs.jsonl"),
+    ]
+    version_cli.main([*args, "--cache"])
+    assert client.modes == ["search_document", "search_query"]
+    client.modes.clear()
+    version_cli.main([*args, "--cache"])
+    assert client.modes == ["search_query"]
+    client.modes.clear()
+    version_cli.main([*args, "--no-cache"])
+    assert client.modes == ["search_document", "search_query"]
+    assert list((tmp_path / ".cache" / "cohere-workshops" / "embeddings").glob("*.json"))

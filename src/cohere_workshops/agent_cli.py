@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 from cohere_workshops.agent import agent_record, run_agent
 from cohere_workshops.agent_tools import CodeSearchTool, TargetValidator
-from cohere_workshops.embeddings import EMBED_MODEL
+from cohere_workshops.embeddings import EMBED_MODEL, document_cache_dir
 from cohere_workshops.prediction import COMMAND_MODEL
 from cohere_workshops.rerank_cli import OfflineClient, commit_dates, create_client
 from cohere_workshops.reranking import RERANK_MODEL
@@ -100,12 +100,25 @@ def build_parser() -> argparse.ArgumentParser:
         default=Path("results/agent-runs.jsonl"),
         help="JSON Lines file that traces are appended to.",
     )
+    parser.add_argument(
+        "--cache",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help="Reuse local document embeddings for live runs (off by default).",
+    )
     return parser
 
 
 def main(arguments: Sequence[str] | None = None) -> None:
     """Run the agent once, print the trace and save it."""
-    options = build_parser().parse_args(arguments)
+    parser = build_parser()
+    options = parser.parse_args(arguments)
+    try:
+        cache_dir = document_cache_dir(
+            Path(options.repository), enabled=options.cache, offline=options.offline
+        )
+    except ValueError as error:
+        parser.error(str(error))
     repository = Path(options.repository)
     target = options.target or options.new
 
@@ -131,6 +144,7 @@ def main(arguments: Sequence[str] | None = None) -> None:
         candidates=options.candidates,
         keep=options.keep,
         git_filter=git_filter,
+        cache_dir=cache_dir,
     )
     result = run_agent(
         client,
