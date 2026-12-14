@@ -103,6 +103,19 @@ cohere-agent . --old d6cb3c2 --new 125198f --question "How are the float vectors
 
 Runs are saved as JSON Lines in `results/`. Records store paths, commit hashes, chunk IDs and scores, never source code, vectors or API keys.
 
+### Summarize saved workshop runs
+
+After running version search, rerank, or the agent, run `cohere-report results/`
+(or pass one JSONL file). No API key or network is required. Offline practice
+runs are excluded unless you pass `--include-offline`.
+
+The report separates command, configuration and model. Stale share averages
+each query's stale fraction of the returned top K, so a shorter ranking does
+not dominate the mean. Agent decline rate uses all agent records; stale
+references use only non-declined answers. Each metric prints its denominator.
+Only combine comparable runs in a folder; rerank and agent comparisons can
+depend on the selected target revision.
+
 ## All commands
 
 | Command | What it does |
